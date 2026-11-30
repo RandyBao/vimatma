@@ -234,7 +234,7 @@ SecureVault - 100% Offline Device-Encrypted Vault
 - Password Hint: ${pwdHint || 'None'}
 - Instructions: Open SecureVault, go to "Backup & Restore", select "Restore Offline", enter Setup Secret and your Password.`;
 
-    navigator.clipboard.writeText(textToCopy);
+    navigator.clipboard?.writeText(textToCopy).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -574,7 +574,7 @@ function OfflineShareTab({
 
   const copyToClipboard = () => {
     if (!encryptedPayload) return;
-    navigator.clipboard.writeText(encryptedPayload);
+    navigator.clipboard?.writeText(encryptedPayload).catch(() => {});
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2000);
   };

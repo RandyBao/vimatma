@@ -243,6 +243,8 @@ export const translations = {
     theme_cyberpunk: 'Cyberpunk Neon',
     theme_emerald: 'Emerald Classic',
     theme_darkspace: 'Dark Space',
+    theme_light: 'Sáng Lịch Lãm',
+    theme_dark: 'Tối Huyền Bí',
     theme_unlocked_toast: 'Đã áp dụng chủ đề màu sắc mới thành công!',
     theme_locked_toast: 'Chủ đề màu sắc cao cấp yêu cầu kích hoạt PRO Cận Vệ!',
 
@@ -546,6 +548,8 @@ export const translations = {
     theme_cyberpunk: 'Cyberpunk Neon',
     theme_emerald: 'Emerald Classic',
     theme_darkspace: 'Dark Space',
+    theme_light: 'Elegant Light',
+    theme_dark: 'Midnight Dark',
     theme_unlocked_toast: 'Successfully applied premium aesthetic theme!',
     theme_locked_toast: 'Premium visual themes require active PRO Elite Guard status!',
 

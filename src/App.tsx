@@ -16,8 +16,9 @@ import PasswordGenerator from './components/PasswordGenerator';
 import SecurityAudit from './components/SecurityAudit';
 import UpgradeModal from './components/UpgradeModal';
 import ProUtilities from './components/ProUtilities';
+import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { VaultEntry, VaultCategory, CustomCategory, GoogleSheetEntry, BillEntry, BillPaymentHistory } from './types';
-import { encryptText } from './utils/crypto';
+import { encryptText, decryptText, generateRandomHexSalt } from './utils/crypto';
 import { LangType, translations } from './utils/lang';
 
 // Tính toán ngày nhắc nhở còn lại (hỗ trợ nhắc nhở một lần, hàng tháng hoặc lặp lại hàng năm như sinh nhật)
@@ -222,7 +223,7 @@ export default function App() {
     localStorage.setItem('secure_vault_lang', newLang);
   };
 
-  const t = translations[lang];
+  const t = translations[lang] || translations.vi;
   
   // Decrypted entries loaded in memory
   const [entries, setEntries] = useState<VaultEntry[]>([]);
@@ -299,6 +300,15 @@ export default function App() {
   const currentVaultTitle = getLocalizedTitle();
   const [showTitleSuggestions, setShowTitleSuggestions] = useState(false);
   const [customAppTitle, setCustomAppTitle] = useState('');
+
+  // Change Master Password modal state
+  const [showChangeMasterModal, setShowChangeMasterModal] = useState(false);
+  const [currentMasterInput, setCurrentMasterInput] = useState('');
+  const [newMasterInput, setNewMasterInput] = useState('');
+  const [confirmNewMasterInput, setConfirmNewMasterInput] = useState('');
+  const [showMasterPwdFields, setShowMasterPwdFields] = useState(false);
+  const [changeMasterError, setChangeMasterError] = useState<string | null>(null);
+  const [isChangingMaster, setIsChangingMaster] = useState(false);
 
   // Filtering and Controls state
   const [showSecretDrawer, setShowSecretDrawer] = useState(false);
@@ -467,9 +477,13 @@ export default function App() {
 
         // Near the end warning: remaining time < 12 hours (12h = 12 * 3600 * 1000 = 43200000 ms)
         if (diff < 12 * 60 * 60 * 1000) {
-          if (sessionStorage.getItem('secure_vault_trial_almost_expired_shown') !== 'true') {
-            setShowTrialAlmostExpiredModal(true);
-            sessionStorage.setItem('secure_vault_trial_almost_expired_shown', 'true');
+          try {
+            if (sessionStorage.getItem('secure_vault_trial_almost_expired_shown') !== 'true') {
+              setShowTrialAlmostExpiredModal(true);
+              sessionStorage.setItem('secure_vault_trial_almost_expired_shown', 'true');
+            }
+          } catch {
+            // Ignore sessionStorage restrictions
           }
         }
       }
@@ -572,8 +586,12 @@ export default function App() {
     // Read current salt
     const savedDbStr = localStorage.getItem('secure_vault_db');
     if (savedDbStr) {
-      const db = JSON.parse(savedDbStr);
-      setDbSalt(db.salt);
+      try {
+        const db = JSON.parse(savedDbStr);
+        if (db?.salt) setDbSalt(db.salt);
+      } catch (err) {
+        console.error('Error parsing vault metadata:', err);
+      }
     }
     
     setIsUnlocked(true);
@@ -630,6 +648,103 @@ export default function App() {
     } catch (err) {
       console.error('Persistence error:', err);
       triggerToast('Đã xảy ra lỗi khi mã hóa thông tin.', 'error');
+    }
+  };
+
+  // Change Master Password & re-encrypt the entire vault with a fresh salt
+  const handleOpenChangeMasterModal = () => {
+    setShowTitleSuggestions(false);
+    setCurrentMasterInput('');
+    setNewMasterInput('');
+    setConfirmNewMasterInput('');
+    setShowMasterPwdFields(false);
+    setChangeMasterError(null);
+    setShowChangeMasterModal(true);
+  };
+
+  const handleChangeMasterPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangeMasterError(null);
+
+    if (!currentMasterInput) {
+      setChangeMasterError(lang === 'vi' ? 'Vui lòng nhập mật khẩu Master hiện tại.' : 'Please enter your current Master password.');
+      return;
+    }
+
+    if (currentMasterInput !== masterPassword) {
+      setChangeMasterError(lang === 'vi' ? 'Mật khẩu Master hiện tại không chính xác!' : 'Current Master password is incorrect!');
+      return;
+    }
+
+    if (newMasterInput.length < 8) {
+      setChangeMasterError(t.lock_masterMinError);
+      return;
+    }
+
+    if (newMasterInput !== confirmNewMasterInput) {
+      setChangeMasterError(t.lock_masterMatchError);
+      return;
+    }
+
+    if (newMasterInput === currentMasterInput) {
+      setChangeMasterError(lang === 'vi' ? 'Mật khẩu mới phải khác mật khẩu hiện tại.' : 'New password must be different from your current password.');
+      return;
+    }
+
+    setIsChangingMaster(true);
+    try {
+      // Cryptographically verify current password against stored DB if present
+      const savedDbStr = localStorage.getItem('secure_vault_db');
+      if (savedDbStr) {
+        const currentDb = JSON.parse(savedDbStr);
+        if (currentDb?.verification && currentDb?.salt) {
+          const verified = await decryptText(currentDb.verification, currentMasterInput, currentDb.salt);
+          if (verified !== 'VAULT_VERIFIED') {
+            setChangeMasterError(lang === 'vi' ? 'Mật khẩu Master hiện tại không chính xác!' : 'Current Master password is incorrect!');
+            setIsChangingMaster(false);
+            return;
+          }
+        }
+      }
+
+      // Generate a fresh salt and re-encrypt verification token + all entries
+      const newSalt = generateRandomHexSalt();
+      const newVerification = await encryptText('VAULT_VERIFIED', newMasterInput, newSalt);
+      const newEncryptedEntries = await encryptText(JSON.stringify(entries), newMasterInput, newSalt);
+
+      const updatedDb = {
+        salt: newSalt,
+        verification: newVerification,
+        encryptedEntries: newEncryptedEntries,
+        lastUpdated: Date.now(),
+      };
+
+      localStorage.setItem('secure_vault_db', JSON.stringify(updatedDb));
+      setMasterPassword(newMasterInput);
+      setDbSalt(newSalt);
+
+      setShowChangeMasterModal(false);
+      setCurrentMasterInput('');
+      setNewMasterInput('');
+      setConfirmNewMasterInput('');
+      setShowMasterPwdFields(false);
+      setChangeMasterError(null);
+
+      triggerToast(
+        lang === 'vi'
+          ? 'Đã đổi mật khẩu Master và mã hóa lại toàn bộ kho dữ liệu thành công!'
+          : 'Master password updated and vault re-encrypted successfully!',
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to change master password:', err);
+      setChangeMasterError(
+        lang === 'vi'
+          ? 'Không thể đổi mật khẩu Master. Vui lòng kiểm tra lại mật khẩu hiện tại.'
+          : 'Failed to change Master password. Please verify your current password.'
+      );
+    } finally {
+      setIsChangingMaster(false);
     }
   };
 
@@ -1126,17 +1241,15 @@ export default function App() {
                     v1.1
                   </span>
                 </h1>
-                {!isDeployedOnGithubOrVercel && (
-                  <button
-                    id="rename-app-btn"
-                    type="button"
-                    onClick={() => setShowTitleSuggestions(!showTitleSuggestions)}
-                    className="p-1 hover:bg-slate-800 rounded-lg text-slate-500 hover:text-emerald-450 transition-colors cursor-pointer"
-                    title={t.head_renameBtn}
-                  >
-                    <Edit2 className="h-2.5 w-2.5" />
-                  </button>
-                )}
+                <button
+                  id="rename-app-btn"
+                  type="button"
+                  onClick={() => setShowTitleSuggestions(!showTitleSuggestions)}
+                  className="p-1 hover:bg-slate-800 rounded-lg text-slate-500 hover:text-emerald-450 transition-colors cursor-pointer"
+                  title={isDeployedOnGithubOrVercel ? (lang === 'vi' ? 'Đổi mật khẩu Master' : 'Change Master Password') : t.head_renameBtn}
+                >
+                  <Edit2 className="h-2.5 w-2.5" />
+                </button>
               </div>
               
               {/* Secure Subtitle line under the title */}
@@ -1215,6 +1328,9 @@ export default function App() {
               </span>
             </button>
 
+            {/* Mobile / Desktop PWA Install Button */}
+            <PWAInstallButton lang={lang} compact />
+
             {/* Lock app button */}
             <button
               id="app-lock-btn"
@@ -1229,11 +1345,15 @@ export default function App() {
 
         </div>
 
-        {/* Suggestion overlay for rename */}
-        {showTitleSuggestions && !isDeployedOnGithubOrVercel && (
+        {/* Pencil Quick Actions Overlay (Rename / Change Master Password) */}
+        {showTitleSuggestions && (
           <div className="absolute top-16 left-4 md:left-24 w-72 bg-slate-950 border border-slate-800 p-4 rounded-2xl shadow-2xl z-50 text-left animate-slide-up">
             <div className="flex items-center justify-between mb-3 border-b border-slate-905 pb-2">
-              <span className="text-[12px] font-bold text-emerald-400 uppercase tracking-wider exclude-min-size">{t.head_renameSuggestionsTitle}</span>
+              <span className="text-[12px] font-bold text-emerald-400 uppercase tracking-wider exclude-min-size">
+                {isDeployedOnGithubOrVercel
+                  ? (lang === 'vi' ? 'Cài đặt nhanh két sắt' : 'Quick Vault Settings')
+                  : t.head_renameSuggestionsTitle}
+              </span>
               <button 
                 type="button"
                 onClick={() => setShowTitleSuggestions(false)}
@@ -1242,94 +1362,122 @@ export default function App() {
                 {lang === 'vi' ? 'Đóng' : 'Close'}
               </button>
             </div>
-            <p className="text-[12px] text-slate-400 mb-2.5 leading-relaxed">{t.head_renameDesc}</p>
-            
-            <div className="grid grid-cols-2 gap-1.5 mb-3.5">
-              {[
-                { vi: 'Ví Mật Mã', en: 'Save Code' },
-                { vi: 'Quản Lí Mật Khẩu', en: 'Password Locker' },
-                { vi: 'Két Sắt Mật Mã', en: 'Confidential Safe' },
-                { vi: 'Mật Mã Bảo Mật', en: 'Crypto Secure' },
-                { vi: 'Trình Giữ Mật Mã', en: 'Secret Keeper' },
-                { vi: 'Kho Biệt Lập', en: 'Isolated Vault' }
-              ].map((item) => {
-                const name = lang === 'vi' ? item.vi : item.en;
-                return (
-                  <button
-                    key={item.vi}
-                    type="button"
-                    onClick={() => {
-                      setVaultTitle(name);
-                      localStorage.setItem('secure_vault_app_title', name);
-                      setShowTitleSuggestions(false);
-                      triggerToast(lang === 'vi' ? `Đã đổi tên ứng dụng thành "${name}"!` : `Vault title changed to "${name}"!`);
-                    }}
-                    className={`text-left px-2 py-1.5 text-[12px] font-medium rounded-lg border transition-all cursor-pointer truncate exclude-min-size ${
-                      currentVaultTitle.toLowerCase() === name.toLowerCase()
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-semibold'
-                        : 'bg-slate-900/40 border-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                    }`}
-                    title={name}
-                  >
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[11px] text-slate-500 font-semibold uppercase tracking-wider exclude-min-size">{t.head_renameCustomField}</label>
-              <div className="flex gap-1.5">
-                <input
-                  id="custom-rename-input"
-                  type="text"
-                  value={customAppTitle}
-                  onChange={(e) => setCustomAppTitle(e.target.value)}
-                  placeholder={t.head_renameCustomPlc}
-                  className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white outline-none focus:border-emerald-500 transition-all placeholder:text-slate-605 font-sans"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (customAppTitle.trim()) {
-                      const trimmed = customAppTitle.trim();
-                      setVaultTitle(trimmed);
-                      localStorage.setItem('secure_vault_app_title', trimmed);
-                      setShowTitleSuggestions(false);
-                      triggerToast(lang === 'vi' ? `Đã đổi tên ứng dụng thành "${trimmed}"!` : `Vault title changed to "${trimmed}"!`);
-                    }
-                  }}
-                  className="px-2.5 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs rounded-lg transition-all cursor-pointer shrink-0"
-                >
-                  {t.head_renameSave}
-                </button>
-              </div>
-            </div>
+            {!isDeployedOnGithubOrVercel && (
+              <>
+                <p className="text-[12px] text-slate-400 mb-2.5 leading-relaxed">{t.head_renameDesc}</p>
+                
+                <div className="grid grid-cols-2 gap-1.5 mb-3.5">
+                  {[
+                    { vi: 'Ví Mật Mã', en: 'Save Code' },
+                    { vi: 'Quản Lí Mật Khẩu', en: 'Password Locker' },
+                    { vi: 'Két Sắt Mật Mã', en: 'Confidential Safe' },
+                    { vi: 'Mật Mã Bảo Mật', en: 'Crypto Secure' },
+                    { vi: 'Trình Giữ Mật Mã', en: 'Secret Keeper' },
+                    { vi: 'Kho Biệt Lập', en: 'Isolated Vault' }
+                  ].map((item) => {
+                    const name = lang === 'vi' ? item.vi : item.en;
+                    return (
+                      <button
+                        key={item.vi}
+                        type="button"
+                        onClick={() => {
+                          setVaultTitle(name);
+                          localStorage.setItem('secure_vault_app_title', name);
+                          setShowTitleSuggestions(false);
+                          triggerToast(lang === 'vi' ? `Đã đổi tên ứng dụng thành "${name}"!` : `Vault title changed to "${name}"!`);
+                        }}
+                        className={`text-left px-2 py-1.5 text-[12px] font-medium rounded-lg border transition-all cursor-pointer truncate exclude-min-size ${
+                          currentVaultTitle.toLowerCase() === name.toLowerCase()
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-semibold'
+                            : 'bg-slate-900/40 border-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                        }`}
+                        title={name}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="pt-3 border-t border-slate-900 mt-3 space-y-2">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] text-slate-500 font-semibold uppercase tracking-wider exclude-min-size">{t.head_renameCustomField}</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      id="custom-rename-input"
+                      type="text"
+                      value={customAppTitle}
+                      onChange={(e) => setCustomAppTitle(e.target.value)}
+                      placeholder={t.head_renameCustomPlc}
+                      className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white outline-none focus:border-emerald-500 transition-all placeholder:text-slate-605 font-sans"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (customAppTitle.trim()) {
+                          const trimmed = customAppTitle.trim();
+                          setVaultTitle(trimmed);
+                          localStorage.setItem('secure_vault_app_title', trimmed);
+                          setShowTitleSuggestions(false);
+                          triggerToast(lang === 'vi' ? `Đã đổi tên ứng dụng thành "${trimmed}"!` : `Vault title changed to "${trimmed}"!`);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs rounded-lg transition-all cursor-pointer shrink-0"
+                    >
+                      {t.head_renameSave}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className={`${!isDeployedOnGithubOrVercel ? 'pt-3 border-t border-slate-900 mt-3' : ''} space-y-2`}>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-amber-500 uppercase tracking-wider exclude-min-size">
-                  {lang === 'vi' ? '🧪 CHẾ ĐỘ XEM THỬ' : '🧪 PREVIEW MODE'}
-                </span>
-                <span className="text-[10px] font-mono font-medium text-slate-500 exclude-min-size">
-                  {isPro ? 'PRO 👑' : 'FREE 🔒'}
+                <span className="text-[11px] font-black text-emerald-400 uppercase tracking-wider exclude-min-size">
+                  {lang === 'vi' ? '🔐 BẢO MẬT KÉT SẮT' : '🔐 VAULT SECURITY'}
                 </span>
               </div>
               <button
+                id="open-change-master-pwd-btn"
                 type="button"
-                onClick={handleToggleProPreviewMode}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border font-sans text-[11px] font-black cursor-pointer transition-all duration-300 shadow-md bg-slate-900 border-slate-805 text-indigo-400 hover:text-indigo-300 hover:border-slate-700 active:scale-98"
-                title={lang === 'vi' ? 'Thay đổi chế độ xem thử để phát triển/kiểm tra nhanh' : 'Modify views instantly for quick development testing'}
+                onClick={handleOpenChangeMasterModal}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border font-sans text-[12px] font-bold cursor-pointer transition-all duration-200 shadow-sm bg-slate-900 border-slate-800 text-emerald-400 hover:text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/10 active:scale-[0.98]"
+                title={lang === 'vi' ? 'Đổi mật khẩu Master và mã hóa lại toàn bộ dữ liệu' : 'Change Master password and re-encrypt vault data'}
               >
-                <span className="flex items-center gap-1.5">
-                  <span className={`inline-block h-2 w-2 rounded-full ${isPro ? 'bg-amber-400 animate-ping' : 'bg-slate-700'} shrink-0`}></span>
-                  <span>{lang === 'vi' ? 'Bật tính năng PRO Elite' : 'Toggle PRO Elite'}</span>
+                <span className="flex items-center gap-2">
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                  <span>{lang === 'vi' ? 'Đổi mật khẩu Master' : 'Change Master Password'}</span>
                 </span>
-                <span className="tracking-wide text-[10px] px-1.5 py-0.5 rounded bg-slate-950 border border-slate-850 exclude-min-size">
-                  {isPro ? 'ACTIVE' : 'INACTIVE'}
-                </span>
+                <ChevronRight className="h-3.5 w-3.5 opacity-70 shrink-0" />
               </button>
             </div>
+
+            {!isDeployedOnGithubOrVercel && (
+              <div className="pt-3 border-t border-slate-900 mt-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-amber-500 uppercase tracking-wider exclude-min-size">
+                    {lang === 'vi' ? '🧪 CHẾ ĐỘ XEM THỬ' : '🧪 PREVIEW MODE'}
+                  </span>
+                  <span className="text-[10px] font-mono font-medium text-slate-500 exclude-min-size">
+                    {isPro ? 'PRO 👑' : 'FREE 🔒'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleProPreviewMode}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border font-sans text-[11px] font-black cursor-pointer transition-all duration-300 shadow-md bg-slate-900 border-slate-805 text-indigo-400 hover:text-indigo-300 hover:border-slate-700 active:scale-98"
+                  title={lang === 'vi' ? 'Thay đổi chế độ xem thử để phát triển/kiểm tra nhanh' : 'Modify views instantly for quick development testing'}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span className={`inline-block h-2 w-2 rounded-full ${isPro ? 'bg-amber-400 animate-ping' : 'bg-slate-700'} shrink-0`}></span>
+                    <span>{lang === 'vi' ? 'Bật tính năng PRO Elite' : 'Toggle PRO Elite'}</span>
+                  </span>
+                  <span className="tracking-wide text-[10px] px-1.5 py-0.5 rounded bg-slate-950 border border-slate-850 exclude-min-size">
+                    {isPro ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -2064,7 +2212,7 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                       {[
                         { 
                           id: 'slate', 
@@ -2089,6 +2237,18 @@ export default function App() {
                           name: t.theme_darkspace, 
                           isProTheme: true,
                           colors: ['bg-[#02020f]', 'bg-[#0a0b22]', 'bg-indigo-600'],
+                        },
+                        { 
+                          id: 'light', 
+                          name: t.theme_light, 
+                          isProTheme: true,
+                          colors: ['bg-white', 'bg-slate-100', 'bg-indigo-600'],
+                        },
+                        { 
+                          id: 'dark', 
+                          name: t.theme_dark, 
+                          isProTheme: true,
+                          colors: ['bg-[#050505]', 'bg-[#121212]', 'bg-emerald-500'],
                         },
                       ].map((themeItem) => {
                         const isSelected = appTheme === themeItem.id;
@@ -3208,7 +3368,151 @@ export default function App() {
             </motion.div>
           </div>
         )}
+
+        {/* 4. Change Master Password Modal */}
+        {showChangeMasterModal && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/75"
+            onClick={() => !isChangingMaster && setShowChangeMasterModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl overflow-hidden text-slate-200"
+            >
+              <div className="flex items-start justify-between gap-3 mb-5">
+                <div className="flex items-center gap-3 text-left">
+                  <div className="p-2.5 bg-emerald-500/15 border border-emerald-500/25 rounded-2xl text-emerald-400 shrink-0">
+                    <KeyRound className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-white leading-tight">
+                      {lang === 'vi' ? 'Đổi mật khẩu Master' : 'Change Master Password'}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {lang === 'vi'
+                        ? 'Toàn bộ dữ liệu sẽ được mã hóa lại bằng khóa AES-256 mới.'
+                        : 'All vault entries will be re-encrypted with a new AES-256 key.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isChangingMaster}
+                  onClick={() => setShowChangeMasterModal(false)}
+                  className="text-slate-500 hover:text-slate-300 transition-colors p-1 cursor-pointer disabled:opacity-50"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleChangeMasterPassword} className="space-y-4 text-left">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    {lang === 'vi' ? 'Mật khẩu Master hiện tại' : 'Current Master Password'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="current-master-pwd-input"
+                      type={showMasterPwdFields ? 'text' : 'password'}
+                      required
+                      autoFocus
+                      value={currentMasterInput}
+                      onChange={(e) => {
+                        setCurrentMasterInput(e.target.value);
+                        if (changeMasterError) setChangeMasterError(null);
+                      }}
+                      placeholder={lang === 'vi' ? 'Nhập mật khẩu Master hiện tại...' : 'Enter current Master password...'}
+                      className="w-full pl-9 pr-10 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm font-mono text-white outline-none transition-all"
+                    />
+                    <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                    <button
+                      type="button"
+                      onClick={() => setShowMasterPwdFields(!showMasterPwdFields)}
+                      className="absolute right-3 top-3 text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
+                      title={showMasterPwdFields ? (lang === 'vi' ? 'Ẩn mật khẩu' : 'Hide passwords') : (lang === 'vi' ? 'Hiện mật khẩu' : 'Show passwords')}
+                    >
+                      {showMasterPwdFields ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    {lang === 'vi' ? 'Mật khẩu Master mới (tối thiểu 8 ký tự)' : 'New Master Password (min 8 characters)'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="new-master-pwd-input"
+                      type={showMasterPwdFields ? 'text' : 'password'}
+                      required
+                      value={newMasterInput}
+                      onChange={(e) => {
+                        setNewMasterInput(e.target.value);
+                        if (changeMasterError) setChangeMasterError(null);
+                      }}
+                      placeholder={lang === 'vi' ? 'Nhập mật khẩu Master mới...' : 'Enter new Master password...'}
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm font-mono text-white outline-none transition-all"
+                    />
+                    <KeyRound className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    {lang === 'vi' ? 'Xác nhận mật khẩu Master mới' : 'Confirm New Master Password'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="confirm-new-master-pwd-input"
+                      type={showMasterPwdFields ? 'text' : 'password'}
+                      required
+                      value={confirmNewMasterInput}
+                      onChange={(e) => {
+                        setConfirmNewMasterInput(e.target.value);
+                        if (changeMasterError) setChangeMasterError(null);
+                      }}
+                      placeholder={lang === 'vi' ? 'Nhập lại mật khẩu Master mới...' : 'Re-enter new Master password...'}
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm font-mono text-white outline-none transition-all"
+                    />
+                    <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                  </div>
+                </div>
+
+                {changeMasterError && (
+                  <div className="text-rose-400 text-xs font-semibold text-center bg-rose-500/10 border border-rose-500/20 py-2.5 px-3 rounded-xl">
+                    {changeMasterError}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={isChangingMaster}
+                    onClick={() => setShowChangeMasterModal(false)}
+                    className="flex-1 py-2.5 px-4 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {lang === 'vi' ? 'Hủy bỏ' : 'Cancel'}
+                  </button>
+                  <button
+                    id="submit-change-master-pwd-btn"
+                    type="submit"
+                    disabled={isChangingMaster}
+                    className="flex-1 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/15 disabled:opacity-50"
+                  >
+                    {isChangingMaster
+                      ? (lang === 'vi' ? 'Đang mã hóa lại...' : 'Re-encrypting...')
+                      : (lang === 'vi' ? 'Lưu mật khẩu mới' : 'Update Password')}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
       </AnimatePresence>
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

@@ -25,7 +25,7 @@ function base64ToBuffer(base64: string): ArrayBuffer {
 }
 
 // Helper to convert ArrayBuffer to Hex
-function bufferToHex(buffer: ArrayBuffer): string {
+function bufferToHex(buffer: ArrayBufferLike): string {
   return Array.from(new Uint8Array(buffer))
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
@@ -39,8 +39,8 @@ function hexToBuffer(hex: string): ArrayBuffer {
 }
 
 // Generate random bytes for salt or IV
-export function generateRandomBytes(length: number): Uint8Array {
-  const array = new Uint8Array(length);
+export function generateRandomBytes(length: number): Uint8Array<ArrayBuffer> {
+  const array = new Uint8Array(new ArrayBuffer(length));
   window.crypto.getRandomValues(array);
   return array;
 }

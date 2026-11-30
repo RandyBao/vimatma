@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { encryptText, decryptText, generateRandomHexSalt } from '../utils/crypto';
 import { EncryptedDatabase } from '../types';
 import { LangType, translations } from '../utils/lang';
+import { PWAInstallButton, OfflineIndicator } from './PWAInstallButton';
 
 interface LockScreenProps {
   onUnlock: (password: string, decryptedEntries: any[]) => void;
@@ -38,7 +39,7 @@ export default function LockScreen({ onUnlock, lang, onLangChange }: LockScreenP
     setLbmIsInputting(false);
   };
 
-  const t = translations[lang];
+  const t = translations[lang] || translations.vi;
 
   useEffect(() => {
     const savedDb = localStorage.getItem('secure_vault_db');
@@ -139,8 +140,10 @@ export default function LockScreen({ onUnlock, lang, onLangChange }: LockScreenP
       {/* Absolute ambient background light */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-emerald-500/10 rounded-full blur-[100px] pointer-events-none"></div>
 
-      {/* Floating Language Switcher at the top right */}
-      <div className="absolute top-6 right-6 z-50 flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 p-1.5 rounded-xl shadow-lg">
+      {/* Floating Language Switcher + PWA Install Button at the top right */}
+      <div className="absolute top-6 right-6 z-50 flex items-center gap-2">
+        <PWAInstallButton lang={lang} compact />
+        <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 p-1.5 rounded-xl shadow-lg">
         <Globe className="h-4 w-4 text-slate-450 shrink-0 ml-1" />
         <button
           type="button"
@@ -164,6 +167,7 @@ export default function LockScreen({ onUnlock, lang, onLangChange }: LockScreenP
         >
           EN
         </button>
+        </div>
       </div>
 
       <motion.div
@@ -531,6 +535,7 @@ export default function LockScreen({ onUnlock, lang, onLangChange }: LockScreenP
           </div>
         </div>
       </motion.div>
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

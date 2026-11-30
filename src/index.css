@@ -269,12 +269,200 @@ html {
 }
 
 /* ==========================================================================
+   4. LIGHT THEME
+   ========================================================================== */
+[data-theme="light"] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] select,
+[data-theme="light"] input,
+[data-theme="light"] textarea {
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .bg-slate-950 {
+  background-color: #f1f5f9 !important;
+}
+
+[data-theme="light"] .bg-slate-900 {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+[data-theme="light"] .bg-slate-900\/60,
+[data-theme="light"] .bg-slate-950\/80,
+[data-theme="light"] .bg-slate-950\/60,
+[data-theme="light"] .bg-slate-950\/40 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-color: #e2e8f0 !important;
+}
+
+[data-theme="light"] .bg-slate-900\/10 {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+[data-theme="light"] .bg-slate-950\/40 {
+  background-color: rgba(241, 245, 249, 0.6) !important;
+}
+
+[data-theme="light"] .border-slate-905,
+[data-theme="light"] .border-slate-900,
+[data-theme="light"] .border-slate-800,
+[data-theme="light"] .border-slate-800\/80,
+[data-theme="light"] .border-slate-800\/60,
+[data-theme="light"] .border-slate-850\/60,
+[data-theme="light"] .border-slate-850 {
+  border-color: #e2e8f0 !important;
+}
+
+[data-theme="light"] .text-slate-100,
+[data-theme="light"] .text-slate-200,
+[data-theme="light"] .text-white {
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .text-slate-300,
+[data-theme="light"] .text-slate-350,
+[data-theme="light"] .text-slate-400,
+[data-theme="light"] .text-slate-500 {
+  color: #475569 !important; /* slate-600 */
+}
+
+/* Emerald to Classic Rich Green highlights */
+[data-theme="light"] .text-emerald-400,
+[data-theme="light"] .text-emerald-500 {
+  color: #059669 !important; /* Rich green */
+}
+
+[data-theme="light"] .bg-emerald-500\/10 {
+  background-color: rgba(5, 150, 105, 0.12) !important;
+}
+
+[data-theme="light"] .border-emerald-500\/20,
+[data-theme="light"] .border-emerald-500\/40,
+[data-theme="light"] .border-emerald-500\/35 {
+  border-color: rgba(5, 150, 105, 0.25) !important;
+}
+
+[data-theme="light"] .bg-emerald-500 {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .bg-emerald-500:hover {
+  background-color: #047857 !important;
+}
+
+[data-theme="light"] .text-indigo-400 {
+  color: #4f46e5 !important;
+}
+
+[data-theme="light"] .bg-indigo-500\/10 {
+  background-color: rgba(79, 70, 229, 0.08) !important;
+}
+
+[data-theme="light"] .border-indigo-500\/20,
+[data-theme="light"] .border-indigo-505\/20,
+[data-theme="light"] .border-indigo-500\/25 {
+  border-color: rgba(79, 70, 229, 0.25) !important;
+}
+
+[data-theme="light"] .text-slate-700,
+[data-theme="light"] .text-slate-600 {
+  color: #334155 !important;
+}
+
+[data-theme="light"] .bg-slate-950 {
+  background-color: #f1f5f9 !important;
+}
+
+[data-theme="light"] .border-slate-800 {
+  border-color: #e2e8f0 !important;
+}
+
+/* ==========================================================================
+   5. MIDNIGHT PURE DARK
+   ========================================================================== */
+[data-theme="dark"] {
+  background-color: #050505 !important;
+  color: #f3f4f6 !important;
+}
+
+[data-theme="dark"] .bg-slate-950 {
+  background-color: #050505 !important;
+}
+
+[data-theme="dark"] .bg-slate-900 {
+  background-color: #121212 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .bg-slate-900\/60,
+[data-theme="dark"] .bg-slate-950\/80,
+[data-theme="dark"] .bg-slate-950\/40 {
+  background-color: rgba(10, 10, 10, 0.9) !important;
+}
+
+[data-theme="dark"] .border-slate-900,
+[data-theme="dark"] .border-slate-800,
+[data-theme="dark"] .border-slate-800\/80,
+[data-theme="dark"] .border-slate-800\/60,
+[data-theme="dark"] .border-slate-850\/60 {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme="dark"] .text-emerald-400,
+[data-theme="dark"] .text-emerald-500 {
+  color: #10b981 !important; /* crisp emerald */
+}
+
+[data-theme="dark"] .bg-emerald-500\/10 {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+
+[data-theme="dark"] .bg-emerald-500 {
+  background-color: #10b981 !important;
+  color: #000000 !important;
+  font-weight: bold !important;
+}
+
+[data-theme="dark"] .bg-emerald-500:hover {
+  background-color: #34d399 !important;
+}
+
+[data-theme="dark"] .text-indigo-400 {
+  color: #818cf8 !important;
+}
+
+[data-theme="dark"] .bg-indigo-500\/10 {
+  background-color: rgba(129, 140, 248, 0.12) !important;
+}
+
+[data-theme="dark"] .border-indigo-500\/20,
+[data-theme="dark"] .border-indigo-505\/20,
+[data-theme="dark"] .border-indigo-500\/25 {
+  border-color: rgba(129, 140, 248, 0.25) !important;
+}
+
+[data-theme="dark"] .text-slate-400 {
+  color: #9ca3af !important;
+}
+
+/* ==========================================================================
    MOBILE & PERFORMANCE OPTIMIZATIONS (GITHUB & VERCEL OFFLINE READY)
    ========================================================================== */
 html, body {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch; /* smooth inertia scroll on iOS */
   overscroll-behavior-y: contain; /* Prevents unwanted pull-down behavior */
+  min-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+header {
+  padding-top: env(safe-area-inset-top);
 }
 
 /* Clear standard click overlays and optimize performance on touch devices */

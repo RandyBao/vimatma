@@ -12,7 +12,7 @@ import { formatDisplayAmount } from '../utils/currency';
 
 function TotpDisplay({ secret }: { secret: string }) {
   const currentLang = (localStorage.getItem('secure_vault_lang') as 'vi' | 'en') || 'vi';
-  const t = translations[currentLang];
+  const t = translations[currentLang] || translations.vi;
   const [totp, setTotp] = useState({ code: '------', secondsRemaining: 30 });
   const [copied, setCopied] = useState(false);
 
@@ -29,7 +29,7 @@ function TotpDisplay({ secret }: { secret: string }) {
 
   const handleCopyCode = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(totp.code.replace(/\s+/g, ''));
+    navigator.clipboard?.writeText(totp.code.replace(/\s+/g, '')).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -475,7 +475,7 @@ export default function VaultItemCard({
 
   // Direct localStorage dynamic language query helper
   const currentLang = (localStorage.getItem('secure_vault_lang') as 'vi' | 'en') || 'vi';
-  const t = translations[currentLang];
+  const t = translations[currentLang] || translations.vi;
 
   const toggleValue = (fieldKey: string) => {
     setShowSecrets(prev => ({ ...prev, [fieldKey]: !prev[fieldKey] }));
@@ -511,7 +511,7 @@ export default function VaultItemCard({
 
     const handleCopyUrl = (e: React.MouseEvent) => {
       e.stopPropagation();
-      navigator.clipboard.writeText(cleanUrl);
+      navigator.clipboard?.writeText(cleanUrl).catch(() => {});
       setActiveDropdown(null);
       // Give inline feedback
       setCopiedField(dropdownKey);
@@ -520,7 +520,7 @@ export default function VaultItemCard({
 
     const handleOpenIncognito = (e: React.MouseEvent) => {
       e.stopPropagation();
-      navigator.clipboard.writeText(cleanUrl);
+      navigator.clipboard?.writeText(cleanUrl).catch(() => {});
       setActiveDropdown(null);
       // Trigger a local info alert
       setLaunchInfoMessage(t.launch_incognitoToast);
@@ -531,7 +531,7 @@ export default function VaultItemCard({
       e.stopPropagation();
       const pwd = (entry as any).password;
       if (pwd) {
-        navigator.clipboard.writeText(pwd);
+        navigator.clipboard?.writeText(pwd).catch(() => {});
       }
       window.open(cleanUrl, '_blank', 'noopener,noreferrer');
       setActiveDropdown(null);
@@ -1545,7 +1545,7 @@ export default function VaultItemCard({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText((entry as any).refLink);
+                    navigator.clipboard?.writeText((entry as any).refLink).catch(() => {});
                     setCopiedField(`${entry.id}-refLink`);
                     setTimeout(() => setCopiedField(null), 1500);
                   }}
@@ -2143,7 +2143,7 @@ export default function VaultItemCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigator.clipboard.writeText((entry as any).refLink);
+                  navigator.clipboard?.writeText((entry as any).refLink).catch(() => {});
                   setCopiedField(`${entry.id}-refLink`);
                   setTimeout(() => setCopiedField(null), 1500);
                 }}

@@ -16,7 +16,7 @@ interface VaultFormModalProps {
 export default function VaultFormModal({ isOpen, onClose, onSave, editingEntry, customCategories }: VaultFormModalProps) {
   const isPro = localStorage.getItem('secure_vault_pro_active') === 'true';
   const lang = (localStorage.getItem('secure_vault_lang') as LangType) || 'vi';
-  const t = translations[lang];
+  const t = translations[lang] || translations.vi;
   const _ = (vi: string, en: string) => lang === 'vi' ? vi : en;
 
   const [category, setCategory] = useState<VaultCategory>('bank');
